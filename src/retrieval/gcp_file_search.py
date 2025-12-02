@@ -18,7 +18,7 @@ class GCPFileSearchClient:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model_name: str = "gemini-2.0-flash-exp"
+        model_name: str = "gemini-2.5-flash"
     ):
         """Initialize GCP File Search client.
 
@@ -27,12 +27,14 @@ class GCPFileSearchClient:
             model_name: Gemini model to use
         """
         try:
-            import google.generativeai as genai
+            from google import genai
+            from google.genai import types
             self.genai = genai
+            self.types = types
         except ImportError:
             raise ImportError(
-                "google-generativeai not installed. "
-                "Install with: pip install google-generativeai"
+                "google-genai not installed. "
+                "Install with: pip install google-genai"
             )
 
         # Get API key
@@ -43,14 +45,13 @@ class GCPFileSearchClient:
                 "or pass api_key parameter."
             )
 
-        # Configure API
-        self.genai.configure(api_key=self.api_key)
+        # Configure client
+        self.client = self.genai.Client(api_key=self.api_key)
         self.model_name = model_name
 
         # Store references
         self.file_search_store = None
         self.uploaded_files = {}
-        self.model = None
 
     def create_file_search_store(
         self,
@@ -70,8 +71,8 @@ class GCPFileSearchClient:
 
         try:
             # Create store
-            self.file_search_store = self.genai.create_file_search_store(
-                display_name=display_name or store_name
+            self.file_search_store = self.client.file_search_stores.create(
+                config={'display_name': display_name or store_name}
             )
 
             print(f"✓ File Search store created: {self.file_search_store.name}")
@@ -88,63 +89,54 @@ class GCPFileSearchClient:
             List of File Search store objects
         """
         try:
-            stores = list(self.genai.list_file_search_stores())
+            stores = list(self.client.file_search_stores.list())
             print(f"Found {len(stores)} File Search stores")
             return stores
         except Exception as e:
             print(f"✗ Failed to list stores: {e}")
             return []
 
-    def upload_file(
+    def upload_file_to_store(
         self,
         file_path: str,
-        display_name: str = None,
-        mime_type: str = None
+        display_name: str = None
     ) -> Any:
-        """Upload a single file to Gemini.
+        """Upload a file directly to the File Search store.
 
         Args:
             file_path: Path to file
             display_name: Display name for file
-            mime_type: MIME type (auto-detected if None)
 
         Returns:
-            Uploaded file object
+            Upload operation object
         """
+        if not self.file_search_store:
+            raise ValueError("No File Search store set. Call create_file_search_store() first.")
+
         file_path = Path(file_path)
 
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        # Auto-detect MIME type if not provided
-        if mime_type is None:
-            suffix = file_path.suffix.lower()
-            mime_types = {
-                '.txt': 'text/plain',
-                '.json': 'application/json',
-                '.jsonl': 'application/jsonl',
-                '.pdf': 'application/pdf',
-                '.csv': 'text/csv',
-            }
-            mime_type = mime_types.get(suffix, 'text/plain')
-
         try:
-            uploaded_file = self.genai.upload_file(
-                path=str(file_path),
-                display_name=display_name or file_path.name,
-                mime_type=mime_type
+            operation = self.client.file_search_stores.upload_to_file_search_store(
+                file=str(file_path),
+                file_search_store_name=self.file_search_store.name,
+                config={
+                    'display_name': display_name or file_path.name,
+                }
             )
 
-            # Wait for file to be processed
-            while uploaded_file.state.name == "PROCESSING":
-                time.sleep(1)
-                uploaded_file = self.genai.get_file(uploaded_file.name)
+            # Wait for operation to complete
+            while not operation.done:
+                time.sleep(2)
+                operation = self.client.operations.get(operation)
 
-            if uploaded_file.state.name == "FAILED":
-                raise Exception(f"File processing failed: {uploaded_file.state}")
+            if operation.error:
+                raise Exception(f"Upload failed: {operation.error}")
 
-            self.uploaded_files[file_path.name] = uploaded_file
-            return uploaded_file
+            self.uploaded_files[file_path.name] = operation
+            return operation
 
         except Exception as e:
             print(f"✗ Failed to upload {file_path}: {e}")
@@ -164,12 +156,15 @@ class GCPFileSearchClient:
             max_files: Maximum number of files to upload
 
         Returns:
-            List of uploaded file objects
+            List of upload operations
         """
         directory = Path(directory_path)
 
         if not directory.exists():
             raise FileNotFoundError(f"Directory not found: {directory}")
+
+        if not self.file_search_store:
+            raise ValueError("No File Search store set. Call create_file_search_store() first.")
 
         # Find files
         files = list(directory.glob(pattern))
@@ -182,10 +177,10 @@ class GCPFileSearchClient:
         uploaded = []
         for idx, file_path in enumerate(files):
             try:
-                uploaded_file = self.upload_file(file_path)
-                uploaded.append(uploaded_file)
+                operation = self.upload_file_to_store(file_path)
+                uploaded.append(operation)
 
-                if (idx + 1) % 10 == 0:
+                if (idx + 1) % 5 == 0:
                     print(f"  Uploaded {idx + 1}/{len(files)} files")
 
             except Exception as e:
@@ -193,43 +188,6 @@ class GCPFileSearchClient:
 
         print(f"✓ Uploaded {len(uploaded)}/{len(files)} files")
         return uploaded
-
-    def add_files_to_store(
-        self,
-        file_objects: List[Any],
-        store_name: str = None
-    ):
-        """Add uploaded files to File Search store.
-
-        Args:
-            file_objects: List of uploaded file objects
-            store_name: Store to add to (uses current store if None)
-        """
-        if store_name:
-            # Find store by name
-            stores = self.list_file_search_stores()
-            self.file_search_store = next(
-                (s for s in stores if s.display_name == store_name),
-                None
-            )
-            if not self.file_search_store:
-                raise ValueError(f"Store not found: {store_name}")
-
-        if not self.file_search_store:
-            raise ValueError("No File Search store set. Call create_file_search_store() first.")
-
-        print(f"Adding {len(file_objects)} files to store...")
-
-        try:
-            # Add files to store
-            for file_obj in file_objects:
-                self.file_search_store.add_file(file_obj)
-
-            print(f"✓ Added {len(file_objects)} files to store")
-
-        except Exception as e:
-            print(f"✗ Failed to add files to store: {e}")
-            raise
 
     def query(
         self,
@@ -250,23 +208,28 @@ class GCPFileSearchClient:
         if not self.file_search_store:
             raise ValueError("No File Search store set.")
 
-        # Initialize model if not already done
-        if not self.model:
-            self.model = self.genai.GenerativeModel(
-                model_name=self.model_name,
-                tools=[self.file_search_store]
-            )
-
         try:
             start_time = time.time()
 
             # Generate response
-            response = self.model.generate_content(question)
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=question,
+                config=self.types.GenerateContentConfig(
+                    tools=[
+                        self.types.Tool(
+                            file_search=self.types.FileSearch(
+                                file_search_store_names=[self.file_search_store.name]
+                            )
+                        )
+                    ]
+                )
+            )
 
             latency = (time.time() - start_time) * 1000  # Convert to ms
 
             # Extract answer
-            answer = response.text if response.text else ""
+            answer = response.text if hasattr(response, 'text') else ""
 
             # Extract citations/grounding
             citations = []
@@ -274,12 +237,17 @@ class GCPFileSearchClient:
                 for candidate in response.candidates:
                     if hasattr(candidate, 'grounding_metadata'):
                         grounding = candidate.grounding_metadata
-                        if grounding and hasattr(grounding, 'grounding_chunks'):
-                            for chunk in grounding.grounding_chunks:
-                                citations.append({
-                                    "content": chunk.content if hasattr(chunk, 'content') else "",
-                                    "source": chunk.source if hasattr(chunk, 'source') else ""
-                                })
+
+                        # Try to extract grounding chunks
+                        if grounding:
+                            # Convert to dict for easier access
+                            grounding_dict = {}
+                            if hasattr(grounding, 'grounding_chunks'):
+                                for chunk in grounding.grounding_chunks:
+                                    citation_info = {
+                                        "retrieved_context": str(chunk.retrieved_context) if hasattr(chunk, 'retrieved_context') else ""
+                                    }
+                                    citations.append(citation_info)
 
             return {
                 "question": question,
@@ -357,7 +325,7 @@ class GCPFileSearchClient:
             return
 
         try:
-            store.delete()
+            self.client.file_search_stores.delete(name=store.name)
             print(f"✓ Deleted store: {store.display_name}")
 
             if store == self.file_search_store:
@@ -409,10 +377,9 @@ def main():
         print("✓ Client initialized successfully")
         print(f"✓ Model: {client.model_name}")
         print("\nTo use File Search:")
-        print("  1. Upload files: client.upload_file('path/to/file.txt')")
-        print("  2. Create store: client.create_file_search_store('my-store')")
-        print("  3. Add files: client.add_files_to_store([file1, file2])")
-        print("  4. Query: client.query('What is X?')")
+        print("  1. Create store: client.create_file_search_store('my-store')")
+        print("  2. Upload files: client.upload_file_to_store('path/to/file.txt')")
+        print("  3. Query: client.query('What is X?')")
 
 
 if __name__ == "__main__":

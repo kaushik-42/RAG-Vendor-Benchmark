@@ -82,10 +82,10 @@ def test_file_upload(data_dir: Path, max_files: int = 10):
         max_files: Maximum files to upload
 
     Returns:
-        GCPFileSearchClient instance
+        GCPFileSearchClient instance and data directory
     """
     print("\n" + "="*80)
-    print("STEP 2: Testing File Upload")
+    print("STEP 2: Testing Client Initialization")
     print("="*80)
 
     # Check API key
@@ -102,43 +102,38 @@ def test_file_upload(data_dir: Path, max_files: int = 10):
         client = GCPFileSearchClient()
         print("✓ Client initialized")
 
-        # Upload files from documents directory
+        # Check documents directory exists
         doc_dir = data_dir / "documents"
 
         if not doc_dir.exists():
             print(f"✗ Documents directory not found: {doc_dir}")
             return None
 
-        uploaded_files = client.upload_directory(
-            directory_path=str(doc_dir),
-            pattern="*.txt",
-            max_files=max_files
-        )
+        print(f"✓ Found documents directory: {doc_dir}")
+        print(f"  Files to upload: {len(list(doc_dir.glob('*.txt'))[:max_files])}")
 
-        print(f"\n✓ File upload test passed!")
-        print(f"  Uploaded: {len(uploaded_files)} files")
-
-        return client, uploaded_files
+        return client, doc_dir, max_files
 
     except Exception as e:
-        print(f"\n✗ File upload test failed: {e}")
+        print(f"\n✗ Client initialization failed: {e}")
         import traceback
         traceback.print_exc()
         return None
 
 
-def test_file_search_store(client, uploaded_files):
-    """Test creating File Search store and adding files.
+def test_file_search_store(client, doc_dir, max_files):
+    """Test creating File Search store and uploading files.
 
     Args:
         client: GCPFileSearchClient instance
-        uploaded_files: List of uploaded file objects
+        doc_dir: Directory with documents
+        max_files: Maximum number of files to upload
 
     Returns:
         True if successful
     """
     print("\n" + "="*80)
-    print("STEP 3: Testing File Search Store")
+    print("STEP 3: Testing File Search Store & Upload")
     print("="*80)
 
     try:
@@ -149,8 +144,12 @@ def test_file_search_store(client, uploaded_files):
             display_name="RAGBench Test Store"
         )
 
-        # Add files to store
-        client.add_files_to_store(uploaded_files)
+        # Upload files directly to store
+        uploaded_files = client.upload_directory(
+            directory_path=str(doc_dir),
+            pattern="*.txt",
+            max_files=max_files
+        )
 
         # Get store info
         store_info = client.get_store_info()
@@ -159,6 +158,7 @@ def test_file_search_store(client, uploaded_files):
             print(f"  {key}: {value}")
 
         print(f"\n✓ File Search store test passed!")
+        print(f"  Uploaded: {len(uploaded_files)} files to store")
         return True
 
     except Exception as e:
@@ -306,19 +306,19 @@ def main():
         print("\n❌ Test failed at preprocessing stage")
         return 1
 
-    # Step 2: Upload files
+    # Step 2: Initialize client
     result = test_file_upload(data_dir, max_files=args.max_files)
 
     if result is None:
-        print("\n❌ Test failed at file upload stage")
+        print("\n❌ Test failed at client initialization stage")
         print("\n💡 Make sure GOOGLE_API_KEY is set:")
         print("   export GOOGLE_API_KEY='your-key-here'")
         return 1
 
-    client, uploaded_files = result
+    client, doc_dir, max_files = result
 
-    # Step 3: Create File Search store
-    success = test_file_search_store(client, uploaded_files)
+    # Step 3: Create File Search store and upload files
+    success = test_file_search_store(client, doc_dir, max_files)
 
     if not success:
         print("\n❌ Test failed at File Search store creation")
