@@ -63,9 +63,49 @@ gcloud auth application-default login
 gcloud config set project YOUR_PROJECT_ID
 ```
 
+## Quick Start
+
+### 1. Install dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Set up API keys
+```bash
+cp .env.example .env
+# Edit .env and add your GOOGLE_API_KEY
+```
+
+### 3. Run end-to-end test
+```bash
+python3 scripts/test_end_to_end.py --num-examples 5
+```
+
+See [Quick Start Guide](docs/quick_start.md) for detailed instructions.
+
 ## Usage
 
-Coming soon...
+### Preprocess RAGBench Data
+```bash
+python3 src/preprocessing/ragbench_preprocessor.py \
+  --subset hotpotqa \
+  --split test \
+  --max-examples 10
+```
+
+### Test GCP File Search
+```python
+from src.retrieval.gcp_file_search import GCPFileSearchClient
+
+client = GCPFileSearchClient()
+client.create_file_search_store("my-store")
+# Upload files and query...
+```
+
+### Full Pipeline Test
+```bash
+python3 scripts/test_end_to_end.py
+```
 
 ## Citation
 
