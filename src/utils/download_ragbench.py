@@ -55,13 +55,13 @@ class RAGBenchDownloader:
 
         if split:
             dataset = load_dataset(
-                "rungalileo/ragbench",
+                "galileo-ai/ragbench",
                 subset_name,
                 split=split
             )
             return {split: dataset}
         else:
-            dataset = load_dataset("rungalileo/ragbench", subset_name)
+            dataset = load_dataset("galileo-ai/ragbench", subset_name)
             return dataset
 
     def download_all_subsets(self, split: str = "test") -> Dict:
