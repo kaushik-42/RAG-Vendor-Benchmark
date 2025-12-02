@@ -1,0 +1,38 @@
+# GCP and Vertex AI
+google-cloud-aiplatform>=1.38.0
+google-cloud-storage>=2.10.0
+google-auth>=2.23.0
+
+# Data processing
+pandas>=2.0.0
+numpy>=1.24.0
+datasets>=2.14.0
+
+# RAG and embeddings
+sentence-transformers>=2.2.0
+faiss-cpu>=1.7.4
+
+# Evaluation metrics
+rouge-score>=0.1.2
+bert-score>=0.3.13
+scikit-learn>=1.3.0
+
+# Utilities
+python-dotenv>=1.0.0
+pyyaml>=6.0
+tqdm>=4.65.0
+requests>=2.31.0
+
+# Logging and tracking
+wandb>=0.15.0
+loguru>=0.7.0
+
+# Jupyter for analysis
+jupyter>=1.0.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+plotly>=5.14.0
+
+# Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0

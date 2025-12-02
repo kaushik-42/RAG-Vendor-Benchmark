@@ -1,0 +1,43 @@
+# GCP Configuration
+gcp:
+  project_id: "your-project-id"
+  location: "us-central1"
+  bucket_name: "rag-benchmark-data"
+
+# File Search Tool Configuration
+file_search:
+  max_results: 10
+  chunk_size: 512
+  overlap: 50
+
+# RAGBench Dataset Configuration
+dataset:
+  name: "ragbench"
+  version: "latest"
+  tasks:
+    - "multihop"
+    - "faithfulness"
+    - "attribution"
+
+# Evaluation Configuration
+evaluation:
+  metrics:
+    - "faithfulness"
+    - "answer_relevance"
+    - "source_attribution"
+    - "multihop_correctness"
+    - "latency"
+  num_runs: 3
+
+# Logging
+logging:
+  level: "INFO"
+  output_dir: "results/logs"
+  use_wandb: false
+  wandb_project: "rag-vendor-benchmark"
+
+# Experiment Configuration
+experiment:
+  name: "gcp_file_search_ragbench"
+  description: "Evaluating GCP File Search Tool on RAGBench dataset"
+  output_dir: "results/experiments"
